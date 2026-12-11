@@ -21,6 +21,10 @@ SERVERS = {
     'valheim': {
         'name': 'Valheim Server',
         'service_name': 'valheim'
+    },
+    'palworld': {
+        'name': 'Palworld Server',
+        'service_name': 'palworld'
     }
 }
 

@@ -4,7 +4,7 @@ from aiogram.utils import executor
 from aiogram.utils.exceptions import InvalidHTTPUrlContent
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 import random as rd
-from tools import weather, waifu, download_tiktok_video, fetch_instagram_video_url, download_video
+from tools import weather, waifu, download_tiktok_media, fetch_instagram_video_url, download_video
 from tools.servers import execute_server_command, get_servers_list, server_exists
 from config import Token, PASSWORD
 import logging
@@ -218,29 +218,59 @@ async def no_pon(message: types.Message):
 
     if tik_tok_match:
         # await message.reply("Завантажую відео, зачекайте...")
+        media_files = []
         try:
-            file_path = download_tiktok_video(tik_tok_match.group())
+            result = download_tiktok_media(tik_tok_match.group())
 
-            # Перевірка, чи успішно завантажено файл
-            if file_path is None:
-                await message.reply("Не вдалося завантажити відео.")
+            # Перевірка, чи успішно завантажено
+            if result is None:
+                await message.reply("Не вдалося завантажити медіа з TikTok.")
                 return
 
-            async with aio_open(file_path, "rb") as video:
-                await bot.send_video(chat_id=message.chat.id, video=video, disable_notification=True,
-                                 caption=await video_caption(message))
-            logging.info(f"{file_path=}")
-            logging.info("Відео успішно відправлено!")
+            caption = await video_caption(message)
+
+            if result['type'] == 'video':
+                media_files = [result['path']]
+                async with aio_open(result['path'], "rb") as video:
+                    await bot.send_video(chat_id=message.chat.id, video=video,
+                                         disable_notification=True, caption=caption)
+                logging.info(f"Відео успішно відправлено: {result['path']}")
+
+            elif result['type'] == 'photo':
+                media_files = result['paths']
+                if len(media_files) == 1:
+                    # Одне фото — надсилаємо звичайним способом
+                    async with aio_open(media_files[0], "rb") as photo:
+                        await bot.send_photo(chat_id=message.chat.id, photo=photo,
+                                             disable_notification=True, caption=caption)
+                else:
+                    # Кілька фото — надсилаємо альбомом (медіа-групою)
+                    media_group = []
+                    for index, path in enumerate(media_files):
+                        with open(path, "rb") as photo_file:
+                            photo_bytes = photo_file.read()
+                        # Підпис лише на першому фото альбому
+                        media_group.append(
+                            InputMediaPhoto(
+                                media=photo_bytes,
+                                caption=caption if index == 0 else None
+                            )
+                        )
+                    await bot.send_media_group(chat_id=message.chat.id, media=media_group,
+                                               disable_notification=True)
+                logging.info(f"Фото успішно відправлено: {media_files}")
+
         except Exception as e:
             await message.reply(f"Сталася помилка під час надсилання: {str(e)}")
         finally:
             await bot.delete_message(chat_id=message.chat.id, message_id=message.message_id)
-            # Видалення файлу після надсилання, тільки якщо file_path не None
-            if file_path and os.path.exists(file_path):
-                os.remove(file_path)
-                logging.info(f"Файл {file_path} було видалено.")
-            else:
-                logging.error(f"Файл для видалення не знайдено або не завантажено.")
+            # Видалення усіх завантажених файлів
+            for path in media_files:
+                if path and os.path.exists(path):
+                    os.remove(path)
+                    logging.info(f"Файл {path} було видалено.")
+                else:
+                    logging.error(f"Файл для видалення не знайдено: {path}")
 
 
     if 'пон' in text:
@@ -292,6 +322,9 @@ async def no_pon(message: types.Message):
 
     if 'хент' in text or 'прон' in text or 'порн' in text:
         await send_waifu_image(message,is_nsfw=True)
+
+    if 'кияни' in text or 'києвля' in text or 'київля' in text:
+        await message.reply("@Andrii_piro @BMaksymko @whosvamo")
 
     if 'kwad' in text or 'бобер' in text or 'квад' in text:
         try:
